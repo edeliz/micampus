@@ -364,6 +364,21 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
 .tchip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .sheet .seg.sm button { padding: 9px 12px; }
 
+/* Indicador que se desliza al elegir (selectores de vista, rango, am/pm y tipo de evento) */
+.seg { position: relative; }
+.seg button { position: relative; z-index: 1; }
+.seg-pill, .tile-ring { position: absolute; left: 0; top: 0; width: var(--pw, 0px); height: var(--ph, 0px); transform: translate(var(--px, 0px), var(--py, 0px)); pointer-events: none; z-index: 0; }
+.seg-pill { background: var(--glass-strong); box-shadow: var(--glass-edge), 0 2px 10px rgba(20,60,80,.16); }
+.seg.has-pill button[aria-pressed="true"] { background: transparent; box-shadow: none; }
+.tgrid { position: relative; }
+.topt { position: relative; z-index: 1; }
+.tile-ring { border-radius: 14px; background: color-mix(in srgb, var(--accent) 16%, var(--field)); border: 1px solid var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent); }
+.tgrid.has-pill .topt[aria-checked="true"] { background: transparent; border-color: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .seg-pill, .tile-ring { transition: transform .55s cubic-bezier(.3,1.45,.45,1), width .45s cubic-bezier(.3,1.2,.45,1), height .45s ease; }
+  .seg button { transition: color .3s ease; }
+}
+
 /* Animaciones (solo si la persona no pidió menos movimiento) */
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
@@ -628,7 +643,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
   function peopleHtml() {
     var rows = PEOPLE.filter(function (p) { return state.fPeople.has(p); });
     var month = state.pRange === 'month', title, nav, grid = '';
-    var segs = '<div class="seg sm" role="group" aria-label="Rango"><button type="button" data-prange="week" aria-pressed="' + !month + '">Semana</button><button type="button" data-prange="month" aria-pressed="' + month + '">Mes</button></div>';
+    var segs = '<div class="seg sm" role="group" aria-label="Rango" data-seg="range"><button type="button" data-prange="week" aria-pressed="' + !month + '">Semana</button><button type="button" data-prange="month" aria-pressed="' + month + '">Mes</button></div>';
     if (!month) {
       var ws = parse(state.weekStart), we = addDays(ws, 6), keys = [];
       for (var i = 0; i < 7; i++) keys.push(key(addDays(ws, i)));
@@ -705,6 +720,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
       return '<button type="button" class="fchip" data-ft="' + t + '" aria-pressed="' + state.fTypes.has(t) + '"><span class="gl" aria-hidden="true">' + ICON[t] + '</span>' + esc(TYPES[t]) + '</button>';
     }).join('') + (all ? '' : '<button type="button" class="linklike" data-reset="1">Mostrar todo</button>');
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === state.view)); });
+    placePill(document.querySelector('.top .seg'));
     document.getElementById('add-top').hidden = !canWrite;
     document.getElementById('fab').hidden = !canWrite;
     var ac = document.getElementById('acct');
@@ -729,7 +745,40 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
       clearTimeout(main._t); main._t = setTimeout(function () { main.classList.remove('enter'); }, 800);
     }
     main.innerHTML = (state.view === 'list' ? '' : upcomingHtml()) + body;
+    main.querySelectorAll('.seg').forEach(function (e) { placePill(e); });
   }
+
+  /* ---------- Indicador deslizante ---------- */
+  var slideFrom = {};
+  function placePill(el, instant) {
+    if (!el) return;
+    var isSeg = el.classList.contains('seg');
+    var btn = el.querySelector(isSeg ? 'button[aria-pressed="true"]' : '.topt[aria-checked="true"]');
+    if (!btn) return;
+    var cls = isSeg ? 'seg-pill' : 'tile-ring';
+    var pill = el.querySelector(':scope > .' + cls), fresh = false;
+    if (!pill) {
+      pill = document.createElement('span'); pill.className = cls; pill.setAttribute('aria-hidden', 'true');
+      el.insertBefore(pill, el.firstChild); el.classList.add('has-pill'); fresh = true;
+    }
+    var id = el.getAttribute('data-seg') || '';
+    var to = { x: btn.offsetLeft, y: btn.offsetTop, w: btn.offsetWidth, h: btn.offsetHeight };
+    var from = id ? slideFrom[id] : null;
+    function set(p) {
+      pill.style.setProperty('--px', p.x + 'px'); pill.style.setProperty('--py', p.y + 'px');
+      pill.style.setProperty('--pw', p.w + 'px'); pill.style.setProperty('--ph', p.h + 'px');
+    }
+    pill.style.borderRadius = getComputedStyle(btn).borderRadius;
+    if (instant || fresh) {
+      // Posición inicial sin animar; si la barra se volvió a dibujar, parte de donde estaba y se desliza
+      pill.style.transition = 'none'; set(fresh && from && !instant ? from : to); void pill.offsetWidth; pill.style.transition = '';
+    }
+    set(to);
+    if (id) slideFrom[id] = to;
+  }
+  function placeAllPills() { document.querySelectorAll('.seg, .tgrid').forEach(function (e) { placePill(e, true); }); }
+  window.addEventListener('resize', placeAllPills);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeAllPills);
 
   /* ---------- Formulario ---------- */
   var modal = document.getElementById('modal');
@@ -791,6 +840,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
         th.value = t.getAttribute('data-ty');
         form.querySelectorAll('[data-ty]').forEach(function (b) { b.setAttribute('aria-checked', String(b === t)); });
         th.dispatchEvent(new Event('change'));
+        placePill(t.closest('.tgrid'));
         return;
       }
       var df = t.closest('[data-df]'), tf = t.closest('[data-tf]');
@@ -816,9 +866,9 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
         return;
       }
       if (tf) {
-        if (t.hasAttribute('data-ap')) { tf.querySelectorAll('[data-ap]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)); }); tfSync(tf); }
-        else if (t.hasAttribute('data-t')) tfSet(tf, t.getAttribute('data-t'));
-        else if (t.hasAttribute('data-tclear')) tfSet(tf, '');
+        if (t.hasAttribute('data-ap')) { tf.querySelectorAll('[data-ap]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)); }); tfSync(tf); placePill(tf.querySelector('.seg')); }
+        else if (t.hasAttribute('data-t')) { tfSet(tf, t.getAttribute('data-t')); placePill(tf.querySelector('.seg')); }
+        else if (t.hasAttribute('data-tclear')) { tfSet(tf, ''); placePill(tf.querySelector('.seg')); }
       }
     });
     form.querySelectorAll('[data-tf] select').forEach(function (s) { s.addEventListener('change', function () { tfSync(s.closest('[data-tf]')); }); });
@@ -859,6 +909,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
     };
     q('#f-start').onchange = function () { if (!q('#f-end').value || q('#f-end').value < q('#f-start').value) setDate(form.querySelector('[data-df="f-end"]'), q('#f-start').value); };
     wireFields(form);
+    form.querySelectorAll('.seg, .tgrid').forEach(function (e) { placePill(e, true); });
     var delBtn = q('#f-del');
     if (delBtn) delBtn.onclick = async function () {
       if (delBtn.dataset.sure !== '1') { delBtn.dataset.sure = '1'; delBtn.textContent = '¿Seguro? Eliminar'; return; }
