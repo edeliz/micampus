@@ -1,5 +1,19 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Agenda Familiar</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#0F5C7A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; font: 14px system-ui, sans-serif; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
@@ -178,7 +192,7 @@ td .sq { margin-right: 7px; }
 .sheet form { display: flex; flex-direction: column; gap: 14px; }
 .sheet h2 { font-size: 22px; }
 .sheet label, .sheet legend { font-size: 13px; font-weight: 600; color: var(--muted); display: flex; flex-direction: column; gap: 5px; }
-.sheet input[type="text"], .sheet input[type="date"], .sheet input[type="time"], .sheet select, .sheet textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; width: 100%; min-width: 0; }
+.sheet input[type="text"], .sheet input[type="password"], .sheet input[type="date"], .sheet input[type="time"], .sheet select, .sheet textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; width: 100%; min-width: 0; }
 .sheet textarea { min-height: 64px; resize: vertical; }
 .sheet fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .checks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
@@ -256,7 +270,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
 /* Formulario: ventana de vidrio; en celular sube desde abajo */
 .modal { background: rgba(10,25,32,.32); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .sheet { background: var(--glass-strong); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow), var(--glass-edge); -webkit-backdrop-filter: blur(28px) saturate(1.7); backdrop-filter: blur(28px) saturate(1.7); }
-.sheet input[type="text"], .sheet input[type="date"], .sheet input[type="time"], .sheet select, .sheet textarea { background: var(--field); border-color: var(--glass-border); }
+.sheet input[type="text"], .sheet input[type="password"], .sheet input[type="date"], .sheet input[type="time"], .sheet select, .sheet textarea { background: var(--field); border-color: var(--glass-border); }
 .checks label { background: var(--field); border-color: var(--glass-border); }
 
 /* Botón flotante (solo celular) */
@@ -328,7 +342,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
 /* Selectores propios de fecha y hora */
 .df, .tf { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dlabel { font-size: 13px; font-weight: 600; color: var(--muted); }
-.dbtn { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--glass-border); border-radius: 10px; padding: 11px 12px; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 44px; text-transform: capitalize; }
+.dbtn { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--glass-border); border-radius: 10px; padding: 11px 12px; text-align: left; display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 44px; }
 .dbtn::after { content: "▾"; color: var(--muted); font-size: 12px; }
 .dbtn[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .dpanel { background: var(--field); border: 1px solid var(--glass-border); border-radius: 14px; padding: 10px; }
@@ -380,7 +394,8 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
   .top::before, .seg, .upcoming, .detail, .sheet, .modal, .fab { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 </style>
-
+</head>
+<body>
 <div class="wrap">
   <header class="top">
     <div>
@@ -394,6 +409,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
         <button type="button" data-view="people" aria-pressed="false">Personas</button>
         <button type="button" data-view="list" aria-pressed="false">Lista</button>
       </div>
+      <button type="button" class="btn" id="acct" hidden>Cuenta</button>
       <button type="button" class="btn primary" id="add-top">+ Agregar</button>
     </div>
   </header>
@@ -457,7 +473,9 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
   var events = [];
   var names = Object.assign({}, DEFAULT_NAMES);
   var index = new Map();
-  var db = null, canWrite = true, loaded = false, statusMsg = '';
+  var token = store('ft-token') || '', me = null, needLogin = false, lastSig = '';
+  var canWrite = false, loaded = false, statusMsg = '';
+  var API = new URL('api/', location.href).href;
 
   function nm(p) { return names[p] || DEFAULT_NAMES[p]; }
   function nmShort(p) { return nm(p).split(/[ (]/)[0]; }
@@ -689,6 +707,8 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === state.view)); });
     document.getElementById('add-top').hidden = !canWrite;
     document.getElementById('fab').hidden = !canWrite;
+    var ac = document.getElementById('acct');
+    ac.hidden = !me; ac.textContent = me ? me.name.split(' ')[0] : '';
     var st = document.getElementById('status');
     st.hidden = !statusMsg;
     st.textContent = statusMsg;
@@ -697,7 +717,8 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
   function render() {
     barHtml();
     var main = document.getElementById('main');
-    if (!loaded && db) { main.innerHTML = '<div class="card empty"><p>Cargando la agenda…</p></div>'; return; }
+    if (!token) { main.innerHTML = ''; return; }
+    if (!loaded) { main.innerHTML = '<div class="card empty"><p>Cargando la agenda…</p></div>'; return; }
     if (loaded && !events.length) {
       main.innerHTML = '<div class="card empty"><h2>Aún no hay eventos</h2><p>Empieza agregando las vacaciones de cada quien, los días de oficina o un evento especial.</p></div>';
       return;
@@ -712,7 +733,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
 
   /* ---------- Formulario ---------- */
   var modal = document.getElementById('modal');
-  function closeModal() { modal.hidden = true; modal.innerHTML = ''; document.body.style.overflow = ''; }
+  function closeModal() { if (needLogin) return; modal.hidden = true; modal.innerHTML = ''; document.body.style.overflow = ''; }
   function showModal(html) { modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; modal.hidden = false; document.body.style.overflow = 'hidden'; }
 
   function typeFieldHtml(val) {
@@ -720,7 +741,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
       return '<button type="button" role="radio" class="topt" data-ty="' + t + '" aria-checked="' + (t === val) + '"><span class="ti" aria-hidden="true">' + ICON[t] + '</span><span>' + esc(TYPES[t]) + '</span></button>';
     }).join('') + '</div><input type="hidden" id="f-type" value="' + esc(val) + '"></div>';
   }
-  function dateText(v) { return validKey(v || '') ? fmt(v, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '') : 'Elegir fecha'; }
+  function dateText(v) { return validKey(v || '') ? cap(fmt(v, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '')) : 'Elegir fecha'; }
   function dateFieldHtml(id, label, val, wrapId, hid) {
     return '<div class="df"' + (wrapId ? ' id="' + wrapId + '"' : '') + (hid ? ' hidden' : '') + ' data-df="' + id + '"><span class="dlabel" id="' + id + '-l">' + esc(label) + '</span><button type="button" class="dbtn" id="' + id + '-b" aria-expanded="false" aria-labelledby="' + id + '-l ' + id + '-b">' + esc(dateText(val)) + '</button><input type="hidden" id="' + id + '" value="' + esc(val || '') + '"><div class="dpanel" hidden></div></div>';
   }
@@ -804,7 +825,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
   }
 
   function openForm(ev, defDate) {
-    if (!canWrite || !db) return;
+    if (!canWrite) return;
     var isNew = !ev, d0 = defDate || ((state.view === 'month' || state.view === 'people') ? state.selected : todayKey);
     var e = ev || { type: 'vacation', people: PEOPLE.slice(), start: d0, end: d0, title: '', note: '' };
     var rep = isRepeat(e), ps = peopleOf(e);
@@ -842,8 +863,8 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
     if (delBtn) delBtn.onclick = async function () {
       if (delBtn.dataset.sure !== '1') { delBtn.dataset.sure = '1'; delBtn.textContent = '¿Seguro? Eliminar'; return; }
       delBtn.disabled = true;
-      try { await db.collection('events').doc(e.id).delete(); closeModal(); }
-      catch (err) { q('#f-err').textContent = 'No se pudo eliminar. Intenta de nuevo.'; delBtn.disabled = false; }
+      try { await api('DELETE', 'events/' + e.id); await refresh(); closeModal(); }
+      catch (err) { q('#f-err').textContent = (err && err.message) || 'No se pudo eliminar. Intenta de nuevo.'; delBtn.disabled = false; }
     };
     form.onsubmit = async function (evt) {
       evt.preventDefault();
@@ -867,13 +888,13 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
         data.end = end;
       }
       var btn = q('#f-save'); btn.disabled = true;
-      try { await db.collection('events').doc(e.id).set(data); state.selected = start; closeModal(); }
-      catch (ex) { err.textContent = 'No se pudo guardar. Revisa tu conexión e intenta otra vez.'; btn.disabled = false; }
+      try { if (e.id) await api('PUT', 'events/' + e.id, data); else await api('POST', 'events', data); state.selected = start; await refresh(); closeModal(); }
+      catch (ex) { err.textContent = (ex && ex.message) || 'No se pudo guardar. Revisa tu conexión e intenta otra vez.'; btn.disabled = false; }
     };
   }
 
   function openNames() {
-    if (!canWrite || !db) return;
+    if (!canWrite) return;
     showModal('<form id="nmform"><h2>Nombres de la familia</h2><p class="muted" style="margin:0">Se usan en los filtros, el resumen y las etiquetas.</p>' +
       PEOPLE.map(function (p) { return '<label for="n-' + p + '">' + esc(DEFAULT_NAMES[p]) + '<input type="text" id="n-' + p + '" maxlength="30" value="' + esc(nm(p)) + '"></label>'; }).join('') +
       '<p class="err" id="n-err" role="alert"></p><div class="actions"><button type="button" class="btn" id="n-cancel">Cancelar</button><button type="submit" class="btn primary">Guardar</button></div></form>');
@@ -883,8 +904,8 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
       evt.preventDefault();
       var data = {};
       PEOPLE.forEach(function (p) { data[p] = document.getElementById('n-' + p).value.trim() || DEFAULT_NAMES[p]; });
-      try { await db.doc('config/people').set(data); closeModal(); }
-      catch (e) { document.getElementById('n-err').textContent = 'No se pudo guardar. Intenta de nuevo.'; }
+      try { await api('PUT', 'people', data); await refresh(); closeModal(); }
+      catch (e) { document.getElementById('n-err').textContent = (e && e.message) || 'No se pudo guardar. Intenta de nuevo.'; }
     };
   }
 
@@ -923,7 +944,7 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
       openForm(null, el.getAttribute('data-add')); return;
     } else if (el.hasAttribute('data-edit')) {
       var id = el.getAttribute('data-edit');
-      var found = events.filter(function (e) { return e.id === id; })[0];
+      var found = events.filter(function (e) { return String(e.id) === id; })[0];
       if (found) openForm(found); return;
     } else if (el.hasAttribute('data-fp')) {
       var pp = el.getAttribute('data-fp');
@@ -945,39 +966,102 @@ body { background: radial-gradient(900px 520px at 6% -6%, var(--amb1), transpare
   document.getElementById('add-top').addEventListener('click', function () { openForm(null); });
   document.getElementById('fab').addEventListener('click', function () { openForm(null); });
 
-  /* ---------- Datos ---------- */
-  async function init() {
-    var c = window.claude;
-    try { db = c && c.use ? await c.use('db') : null; } catch (e) { db = null; }
-    if (!db) {
-      statusMsg = 'Para ver y guardar la agenda compartida, abre esta página con tu cuenta.';
-      canWrite = false; loaded = true; render(); return;
+  /* ---------- Datos: API PHP/MySQL ---------- */
+  function setToken(t) { token = t || ''; store('ft-token', token); }
+
+  async function api(method, path, body) {
+    var headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    var res;
+    try { res = await fetch(API + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined }); }
+    catch (e) { throw { code: 'network', message: 'No hay conexión con el servidor.' }; }
+    var data = null;
+    try { data = await res.json(); } catch (e) { /* respuesta sin cuerpo */ }
+    if (res.status === 401 && path !== 'login') {
+      setToken(''); me = null; canWrite = false; loaded = false; lastSig = '';
+      showLogin('Tu sesión terminó. Inicia sesión de nuevo.');
+      throw { code: 401, message: 'Sesión terminada.' };
     }
+    if (!res.ok) throw { code: res.status, message: (data && data.error) || 'Error del servidor.' };
+    return data;
+  }
+
+  async function refresh() {
+    if (!token) { showLogin(); return; }
     try {
-      var user = await c.use('user');
-      var can = user ? await user.can('data.write') : null;
-      if (can === false) canWrite = false;
-    } catch (e) { /* se mantiene la edición habilitada */ }
-    render();
-    var timer = setTimeout(function () { if (!loaded) { statusMsg = 'No se pudo conectar todavía. Si ya habías abierto la agenda, lo que ves puede estar desactualizado.'; render(); } }, 10000);
-    db.collection('events').onSnapshot(function (snap) {
-      events = snap.docs.map(function (d) { var x = d.data() || {}; x.id = d.id; return x; })
-        .filter(function (x) { return validKey(x.start) && TYPES[x.type]; })
-        .map(function (x) { if (!validKey(x.end)) x.end = x.start; if (typeof x.title !== 'string' || !x.title) x.title = TYPES[x.type]; return x; });
-      buildIndex();
-      if (!snap.metadata.fromCache) { clearTimeout(timer); statusMsg = ''; }
-      loaded = true; render();
-    }, function () {
-      clearTimeout(timer); loaded = true; statusMsg = 'No se pudo leer la agenda. Recarga la página para intentarlo de nuevo.'; render();
-    });
-    db.doc('config/people').onSnapshot(function (snap) {
-      names = Object.assign({}, DEFAULT_NAMES);
-      var x = snap.exists ? snap.data() : null;
-      if (x) PEOPLE.forEach(function (p) { if (typeof x[p] === 'string' && x[p].trim()) names[p] = x[p].trim().slice(0, 30); });
-      render();
-    }, function () {});
+      var s = await api('GET', 'state');
+      var sig = JSON.stringify([s.user, s.names, s.events]);
+      me = s.user; canWrite = me.role !== 'viewer';
+      var wasLoaded = loaded;
+      loaded = true; statusMsg = '';
+      if (sig === lastSig && wasLoaded) { barHtml(); return; }
+      lastSig = sig;
+      names = Object.assign({}, DEFAULT_NAMES, s.names || {});
+      events = (s.events || []).filter(function (x) { return validKey(x.start) && TYPES[x.type]; })
+        .map(function (x) { if (!validKey(x.end)) x.end = x.start; if (!x.title) x.title = TYPES[x.type]; return x; });
+      buildIndex(); render();
+    } catch (e) {
+      if (e && e.code === 401) return;
+      loaded = true; statusMsg = 'Sin conexión con el servidor. Lo que ves puede estar desactualizado.'; render();
+    }
+  }
+
+  function showLogin(msg) {
+    needLogin = true;
+    showModal('<form id="lgform" novalidate><h2>Agenda Familiar</h2><p class="muted" style="margin:0">Inicia sesión para ver y editar la agenda de la familia.</p>' +
+      '<label for="l-email">Correo<input type="text" id="l-email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false"></label>' +
+      '<label for="l-pass">Contraseña<input type="password" id="l-pass" autocomplete="current-password"></label>' +
+      '<p class="err" id="l-err" role="alert">' + esc(msg || '') + '</p>' +
+      '<div class="actions"><button type="submit" class="btn primary" id="l-go">Entrar</button></div></form>');
+    document.getElementById('l-email').focus();
+    document.getElementById('lgform').onsubmit = async function (evt) {
+      evt.preventDefault();
+      var err = document.getElementById('l-err'), btn = document.getElementById('l-go');
+      err.textContent = ''; btn.disabled = true;
+      try {
+        var r = await api('POST', 'login', { email: document.getElementById('l-email').value.trim(), password: document.getElementById('l-pass').value });
+        setToken(r.token); needLogin = false; closeModal(); loaded = false; lastSig = '';
+        await refresh();
+      } catch (e) { err.textContent = (e && e.message) || 'No se pudo iniciar sesión.'; btn.disabled = false; }
+    };
+  }
+
+  var ROLE_LABEL = { admin: 'Administrador', editor: 'Puede editar', viewer: 'Solo lectura' };
+  function openAccount() {
+    if (!me) return;
+    showModal('<form id="acform" novalidate><h2>Mi cuenta</h2><p class="muted" style="margin:0">' + esc(me.name) + ' · ' + esc(ROLE_LABEL[me.role] || me.role) + '<br>' + esc(me.email) + '</p>' +
+      '<label for="a-cur">Contraseña actual<input type="password" id="a-cur" autocomplete="current-password"></label>' +
+      '<label for="a-new">Contraseña nueva (mínimo 8 caracteres)<input type="password" id="a-new" autocomplete="new-password"></label>' +
+      '<p class="err" id="a-err" role="alert"></p>' +
+      '<div class="actions"><button type="button" class="btn danger spacer" id="a-out">Cerrar sesión</button><button type="button" class="btn" id="a-close">Cerrar</button><button type="submit" class="btn primary">Cambiar contraseña</button></div></form>');
+    document.getElementById('a-close').onclick = closeModal;
+    document.getElementById('a-out').onclick = async function () {
+      try { await api('POST', 'logout'); } catch (e) { /* se cierra igual */ }
+      setToken(''); me = null; canWrite = false; loaded = false; lastSig = ''; events = []; buildIndex();
+      closeModal(); document.getElementById('main').innerHTML = ''; barHtml(); showLogin();
+    };
+    document.getElementById('acform').onsubmit = async function (evt) {
+      evt.preventDefault();
+      var err = document.getElementById('a-err'); err.textContent = '';
+      try {
+        await api('POST', 'password', { current: document.getElementById('a-cur').value, new: document.getElementById('a-new').value });
+        closeModal();
+        statusMsg = 'Contraseña actualizada.'; barHtml();
+        setTimeout(function () { statusMsg = ''; barHtml(); }, 4000);
+      } catch (e) { err.textContent = (e && e.message) || 'No se pudo cambiar la contraseña.'; }
+    };
+  }
+  document.getElementById('acct').addEventListener('click', openAccount);
+
+  async function init() {
+    setInterval(function () { if (token && !needLogin && !document.hidden && modal.hidden) refresh(); }, 30000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && token && !needLogin && modal.hidden) refresh(); });
+    if (!token) { showLogin(); return; }
+    await refresh();
   }
   render();
   init();
 })();
 </script>
+</body>
+</html>
